@@ -18,16 +18,16 @@ flowchart TB
     payment["<b>Платёжный шлюз</b><br/>[External System]<br/>Оплата и возвраты"]
     notify["<b>Сервис уведомлений</b><br/>[External System]<br/>Email/SMS"]
 
-    guest -- "Ищет номер, нажимает «Забронировать»<br/>[HTTPS]" --> web
+    guest -- "Ищет номер, бронирует,<br/>оплачивает, отменяет<br/>[HTTPS]" --> web
     staff -- "Управляет номерами<br/>[HTTPS]" --> admin
-    web -- "POST /bookings {room_id, check_in, check_out}<br/>ответ 201 HOLD / 409 Conflict<br/>[HTTPS]" --> api
+    web -- "POST /bookings {room_id, check_in, check_out}<br/>ответ 201 HOLD / 409 Conflict,<br/>POST /bookings/{id}/payment,<br/>GET /bookings/{id} (статус),<br/>POST /bookings/{id}/cancel<br/>[HTTPS]" --> api
     admin -- "CRUD номеров, список броней<br/>[HTTPS]" --> api
-    api -- "INSERT booking HOLD,<br/>UPDATE HOLD -> CONFIRMED<br/>[SQL, транзакция]" --> db
+    api -- "INSERT booking HOLD,<br/>UPDATE HOLD -> CONFIRMED / CANCELLED<br/>[SQL, транзакция]" --> db
     db -. "OK или ошибка 23P01<br/>(пересечение с чужой бронью)" .-> api
     worker -- "UPDATE HOLD -> EXPIRED,<br/>где hold_expires_at #lt; now()<br/>[SQL]" --> db
     api -- "Создать платёж / возврат<br/>[HTTPS/REST]" --> payment
     payment -- "Callback: успех / отказ<br/>[HTTPS webhook]" --> api
-    api -- "Отправить подтверждение<br/>[HTTPS/REST]" --> notify
+    api -- "Отправить подтверждение<br/>или уведомление о возврате<br/>[HTTPS/REST]" --> notify
 
     classDef person fill:#08427b,color:#fff,stroke:#052e56
     classDef container fill:#438dd5,color:#fff,stroke:#2e6295
@@ -59,4 +59,4 @@ Booking API не показывает гостю `23P01` - превращает 
 | Hold Expiry Worker | Освобождает номера неоплаченных броней: `HOLD -> EXPIRED`                                                                                                                      | -                                                                         |
 | **Booking DB**     | **Принимает решение, кому достаётся номер.** Exclusion constraint атомарно проверяется при `INSERT`                                                                            | `room`, `booking`, `payment`                                              |
 
-**Р**ешение принимает только вставка в Booking DB
+Решение принимает только вставка в Booking DB
